@@ -139,3 +139,33 @@ def test_failed_upload_keeps_old_chunk(article):
             main.sync(client, Mock(), existing, groups)
 
     docs.delete.assert_not_called()
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_first_run_without_store(article, dry_run):
+    client = Mock()
+
+    client.file_search_stores.list.return_value = []
+
+    args = ["main.py", "--dry-run"] if dry_run else ["main.py"]
+
+    with (
+        patch("sys.argv", args),
+        patch("main.get_client", return_value=client),
+        patch("main.scrape", return_value=[article]),
+        patch("main.get_or_create_store") as create,
+        patch("main.upload_articles") as upload,
+    ):
+        main.main()
+
+    if dry_run:
+        create.assert_not_called()
+        upload.assert_not_called()
+    else:
+        create.assert_called_once_with(client)
+
+        upload.assert_called_once_with(
+            client,
+            create.return_value,
+            [article]
+        )

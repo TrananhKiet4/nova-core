@@ -1,12 +1,16 @@
+import argparse
+import re
 from collections import defaultdict
 from hashlib import sha256
-import re
-import argparse
 
-from uploader import upload_articles
 from config import get_client
 from scraper import scrape
-from uploader import STORE_DISPLAY_NAME, split_article
+from uploader import (
+    STORE_DISPLAY_NAME,
+    get_or_create_store,
+    split_article,
+    upload_articles,
+)
 
 
 def read_store(client):
@@ -16,6 +20,10 @@ def read_store(client):
         s for s in client.file_search_stores.list()
         if s.display_name == STORE_DISPLAY_NAME
     ]
+
+    # Handle first-time initialization
+    if not stores:
+        return None, {}
 
     if len(stores) != 1:
         raise RuntimeError(
@@ -135,11 +143,14 @@ def sync(client, store, existing, groups):
 
 
 def main():
+    """Run the daily synchronization pipeline."""
+
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
         "--dry-run",
-        action="store_true"
+        action="store_true",
+        help="Preview changes without modifying the file search store."
     )
 
     args = parser.parse_args()
@@ -153,6 +164,10 @@ def main():
     groups = plan_changes(paths, existing)
 
     if not args.dry_run:
+        # Automatically create the store on the first run
+        if store is None:
+            store = get_or_create_store(client)
+
         sync(client, store, existing, groups)
 
     print(
@@ -161,7 +176,7 @@ def main():
         else "\n=== SYNC COMPLETE ==="
     )
 
-    print("Store:", store.display_name)
+    print("Store:", STORE_DISPLAY_NAME)
     print("Articles checked:", len(paths))
 
     for status, articles in groups.items():
